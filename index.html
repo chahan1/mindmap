@@ -282,9 +282,10 @@ h1,h2,h3{text-wrap:balance}
         })();
 
 'use strict';
-const VERSION='v1.8.0';
+const VERSION='v1.9.0';
 const VERSION_DATE='2026-12-01';
 const CHANGELOG=[
+  ['v1.9.0','心智圖下方新增「整體筆記」：整張圖的重點用 1、2、3… 直接顯示在圖的下方'],
   ['v1.8.0','主題下方可直接顯示編號重點（1、2、3…），長篇說明仍放在附註'],
   ['v1.7.0','每個主題可附加照片與檔案（拍照、PDF、Word…），附件可同步'],
   ['v1.6.5','修正「外觀」顯示 undefined（和顏色主題的設定名稱衝突）'],
@@ -429,6 +430,7 @@ function san(n,d=0,keep=false){
   const ts=v=>{v=Number(v);return v>1e12&&v<4e12?v:null};
   o.created=ts(n.created)||(keep?null:Date.now());if(!o.created)delete o.created;
   if(ts(n.edited))o.edited=ts(n.edited);
+  if(Array.isArray(n.summary)){const sm=n.summary.filter(t=>typeof t==='string'&&t.trim()).slice(0,20).map(t=>t.trim().slice(0,300));if(sm.length)o.summary=sm}
   if(Array.isArray(n.points)){const pts=n.points.filter(t=>typeof t==='string'&&t.trim()).slice(0,12).map(t=>t.trim().slice(0,80));if(pts.length)o.points=pts}
   if(Array.isArray(n.files)){
     const fs=n.files.filter(f=>f&&validId(f.id)).slice(0,200).map(f=>{
@@ -692,6 +694,8 @@ function wrap(text,s){
 }
 let showTime=!!LS.get('mm.showTime',false),flat=!!LS.get('mm.flat',false),showPts=LS.get('mm.showPts',true)!==false;
 const PT={fs:12.5,fw:500,maxW:190,lh:18,pad:7,num:22,gap:3};
+let showSum=LS.get('mm.showSum',true)!==false;
+const SM={fs:14.5,fw:500,lh:22,pad:16,num:28,gap:6,head:42};
 const depth3=n=>n._depth===0?6:n._depth===1?5:3.5;
 const gapY=d=>(d<=1?30:14)+(showTime?14:0);
 const cmode=()=>map.colorMode==='branch'?'branch':'level';
@@ -732,9 +736,25 @@ function layout(){
   };
   place(R,R.children.filter(c=>sideOf(c)==='r'),1);
   place(R,R.children.filter(c=>sideOf(c)==='l'),-1);
+  /* 整體筆記卡片：放在整張心智圖的正下方 */
+  map._sum=null;
+  if(showSum){
+    const nb=nodeBounds(),S=Array.isArray(R.summary)?R.summary:[];
+    const w=Math.round(clamp(nb.w*.8,360,600)),inner=w-SM.pad*2-SM.num;
+    const items=S.map(t=>wrap(t,{fs:SM.fs,fw:SM.fw,maxW:inner}));
+    const rows=items.reduce((a,l)=>a+l.length,0);
+    const h=S.length?SM.head+rows*SM.lh+(items.length-1)*SM.gap+SM.pad:66;
+    map._sum={x:nb.x+nb.w/2-w/2,y:nb.y+nb.h+44,w,h,items,empty:!S.length};
+  }
 }
 function visible(){const R=map.root,out=[];(function w(n){out.push(n);if(n===R||!n.collapsed)n.children.forEach(w)})(R);return out}
-function bounds(){
+function bounds(forExport){
+  const b=nodeBounds(),sm=map._sum;
+  if(!sm||(forExport&&sm.empty))return b;
+  const x0=Math.min(b.x,sm.x),y0=b.y,x1=Math.max(b.x+b.w,sm.x+sm.w),y1=sm.y+sm.h+8;
+  return {x:x0,y:y0,w:x1-x0,h:y1-y0};
+}
+function nodeBounds(){
   let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
   for(const n of visible()){
     const extra=n.collapsed&&n.children.length?26:0;
@@ -837,7 +857,26 @@ ${[...new Set(vis.filter(n=>n._depth>1).map(n=>n._col))].map(c=>`<linearGradient
     }
     N+=g;
   }
-  return defs+E+N+(exp?'':handles(U));
+  let SUM='';const sm=map._sum;
+  if(sm&&!(exp&&sm.empty)){
+    const c=rootFill,cx=sm.x+sm.w/2;
+    if(sm.empty){
+      SUM=`<g class="node" data-sum="1"><title>寫整張心智圖的整體筆記</title><rect x="${sm.x}" y="${sm.y}" width="${sm.w}" height="${sm.h}" rx="16" fill="${U.nodeFill}" fill-opacity=".55" stroke="${c}" stroke-opacity=".5" stroke-width="1.6" stroke-dasharray="7 6"/><text x="${cx}" y="${sm.y+sm.h/2+5}" font-family='${FONT}' font-size="14" font-weight="600" fill="${U.muted}" text-anchor="middle">＋ 點這裡寫整體筆記（1、2、3…）</text></g>`;
+    }else{
+      SUM=`<g class="node" data-sum="1"><title>按一下修改整體筆記</title><rect x="${sm.x}" y="${sm.y}" width="${sm.w}" height="${sm.h}" rx="16" fill="${U.nodeFill}" stroke="${c}" stroke-opacity=".55" stroke-width="1.6" filter="url(#sh)"/>`+
+        `<rect x="${sm.x}" y="${sm.y}" width="${sm.w}" height="${SM.head-8}" rx="16" fill="${c}" fill-opacity=".1"/><rect x="${sm.x}" y="${sm.y+SM.head-24}" width="${sm.w}" height="16" fill="${c}" fill-opacity=".1"/>`+
+        `<text x="${sm.x+SM.pad}" y="${sm.y+23}" font-family='${FONT}' font-size="15" font-weight="800" fill="${U.fg}">整體筆記</text><text x="${sm.x+sm.w-SM.pad}" y="${sm.y+23}" font-family='${FONT}' font-size="12" fill="${U.muted}" text-anchor="end">${sm.items.length} 點</text>`;
+      let y=sm.y+SM.head+2;const nt=textOn(c);
+      sm.items.forEach((ls,i)=>{
+        const cy=y+SM.lh/2-1;
+        SUM+=`<circle cx="${sm.x+SM.pad+10}" cy="${cy}" r="10" fill="${c}"/><text x="${sm.x+SM.pad+10}" y="${cy+4.2}" font-family='${FONT}' font-size="12" font-weight="800" fill="${nt}" text-anchor="middle">${i+1}</text>`;
+        SUM+=`<text font-family='${FONT}' font-size="${SM.fs}" font-weight="${SM.fw}" fill="${U.fg}">`+ls.map((l,j)=>`<tspan x="${sm.x+SM.pad+SM.num}" y="${y+j*SM.lh+SM.lh*.7}">${esc(l)}</tspan>`).join('')+'</text>';
+        y+=ls.length*SM.lh+SM.gap;
+      });
+      SUM+='</g>';
+    }
+  }
+  return defs+E+N+SUM+(exp?'':handles(U));
 }
 function handles(U){
   const n=byId[sel];if(!n||editing||n._x==null)return '';
@@ -1160,7 +1199,7 @@ function cycleAppearance(){
 const MENU=()=>[
   ['theme','🎨','顏色主題…'],['appearance','◐','外觀：'+({auto:'跟隨手機',light:'淺色',dark:'深色'})[appearanceMode()]],['sync','☁️','同步設定…'],'-',
   ['voice',voiceOn?'🎤':'⌨️',voiceOn?'語音輸入：開（新增／修改時先聽）':'語音輸入：關（直接打字）'],['vlang','🌐','語音語言：'+(voiceLang==='zh-TW'?'中文':'English')],['vtest','🩺','語音測試（檢查麥克風）'],'-',
-  ['review','🗂️','回顧清單（時間與註記）'],['time',showTime?'🙈':'🕒',showTime?'隱藏建立時間':'在主題下方顯示建立時間'],['showpts',showPts?'🙈':'👁',showPts?'隱藏主題下方的重點':'顯示主題下方的重點'],'-',
+  ['review','🗂️','回顧清單（時間與註記）'],['time',showTime?'🙈':'🕒',showTime?'隱藏建立時間':'在主題下方顯示建立時間'],['showpts',showPts?'🙈':'👁',showPts?'隱藏主題下方的重點':'顯示主題下方的重點'],['sumedit','📝','編輯整體筆記（心智圖下方）'],['showsum',showSum?'🙈':'👁',showSum?'隱藏心智圖下方的整體筆記':'顯示心智圖下方的整體筆記'],'-',
   ['png','🖼️','匯出圖片 (PNG)'],['outline','📋','複製大綱文字'],['import','📥','匯入大綱文字／檔案'],['backup','💾','備份（全部心智圖）'],'-',
   ['layout',map.layout==='right'?'↔️':'➡️',map.layout==='right'?'版面：改為左右平衡':'版面：改為全部向右'],
   ['expand','➕','全部展開'],['collapse','➖','全部摺疊到第一層'],'-',['help','❓','使用說明'],['about','ℹ️','關於與版本（'+VERSION+'）']];
@@ -1175,7 +1214,7 @@ $('#menu').addEventListener('click',e=>{const b=e.target.closest('[data-m]');if(
   ({voice:()=>{voiceOn=!voiceOn;voiceBlocked=false;LS.set('mm.voice',voiceOn);toast(voiceOn?(SR&&!window.claude?'已開啟語音輸入':'已開啟，但這裡不支援語音，會自動改用打字'):'已關閉語音輸入，改用打字')},
     vtest:showVoiceTest,
     vlang:()=>{voiceLang=voiceLang==='zh-TW'?'en-US':'zh-TW';LS.set('mm.voiceLang',voiceLang);toast('語音語言：'+(voiceLang==='zh-TW'?'中文':'English'))},
-    theme:showTheme,appearance:cycleAppearance,sync:showSync,review:showReview,time:()=>{showTime=!showTime;LS.set('mm.showTime',showTime);render()},showpts:()=>{showPts=!showPts;LS.set('mm.showPts',showPts);render();toast(showPts?'已顯示重點':'已隱藏重點（資料仍保留）')},png:exportPNG,outline:showOutline,import:showImport,backup:showBackup,help:showHelp,about:showAbout,
+    theme:showTheme,appearance:cycleAppearance,sync:showSync,review:showReview,time:()=>{showTime=!showTime;LS.set('mm.showTime',showTime);render()},sumedit:()=>{if(!showSum){showSum=true;LS.set('mm.showSum',true);render()}editSummary()},showsum:()=>{showSum=!showSum;LS.set('mm.showSum',showSum);render();toast(showSum?'已顯示整體筆記':'已隱藏整體筆記（資料仍保留）')},showpts:()=>{showPts=!showPts;LS.set('mm.showPts',showPts);render();toast(showPts?'已顯示重點':'已隱藏重點（資料仍保留）')},png:exportPNG,outline:showOutline,import:showImport,backup:showBackup,help:showHelp,about:showAbout,
     layout:()=>mutate(()=>{if(map.layout==='right'){map.layout='both';balanceSides(map.root)}else map.layout='right'}),
     expand:()=>mutate(()=>{(function w(n){n.collapsed=false;n.children.forEach(w)})(map.root)}),
     collapse:()=>{sel=map.root.id;mutate(()=>{map.root.children.forEach(c=>{if(c.children.length)c.collapsed=true})})}
@@ -1219,7 +1258,7 @@ function showTheme(){
 }
 async function exportPNG(){
   layout();
-  const U=UI.light,b=bounds(),pad=48,W=Math.ceil(b.w+pad*2),H=Math.ceil(b.h+pad*2);
+  const U=UI.light,b=bounds(true),pad=48,W=Math.ceil(b.w+pad*2),H=Math.ceil(b.h+pad*2);
   const s=`<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="${b.x-pad} ${b.y-pad} ${W} ${H}"><rect x="${b.x-pad}" y="${b.y-pad}" width="${W}" height="${H}" fill="#ffffff"/>${drawSVG(U,true)}</svg>`;
   const img=new Image();img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(s);
   try{await img.decode()}catch(e){toast('圖片產生失敗');return}
@@ -1236,7 +1275,7 @@ function toOutline(n,d=0){
   const line=d===0?'# '+oneLine(n.text):'  '.repeat(d-1)+'- '+oneLine(n.text);
   const ind=d===0?'':'  '.repeat(d);
   const CIR='①②③④⑤⑥⑦⑧⑨⑩⑪⑫';
-  const notes=[...(n.points||[]).map((t,i)=>ind+'> '+CIR[i]+' '+t),...(n.note?n.note.split('\n').map(l=>ind+'> '+l):[]),...(n.files||[]).map(f=>ind+'> 📎 '+f.name)];
+  const notes=[...(d===0?(n.summary||[]).map((t,i)=>'> 整體筆記 '+(i+1)+'. '+t):[]),...(n.points||[]).map((t,i)=>ind+'> '+CIR[i]+' '+t),...(n.note?n.note.split('\n').map(l=>ind+'> '+l):[]),...(n.files||[]).map(f=>ind+'> 📎 '+f.name)];
   return [line,...notes,...n.children.map(c=>toOutline(c,d+1))].join('\n');
 }
 function textBox(val,rows){const t=document.createElement('textarea');t.rows=rows||12;t.value=val;t.readOnly=true;t.addEventListener('focus',()=>t.select());return t}
@@ -1268,6 +1307,7 @@ function showHelp(){
 <tr><td>新增子主題</td><td>選取後按主題外側的藍色 <b>＋</b>；或按 <kbd>Tab</kbd>（編輯中也可以）</td></tr>
 <tr><td>新增同層</td><td>按主題下方的藍色 <b>＋</b>；或按 <kbd>Enter</kbd></td></tr>
 <tr><td>刪除</td><td>按主題角落的紅色 <b>×</b>；或按 <kbd>Delete</kbd>。刪錯了按提示上的「復原」</td></tr>
+<tr><td>整體筆記</td><td>心智圖正下方的卡片：點一下就能寫整張心智圖的重點，每行一點，用 1、2、3… 顯示；⋮ 選單也可以編輯或隱藏</td></tr>
 <tr><td>重點</td><td>選取主題後按下方「重點」（或點主題下方的重點卡片），每行寫一個簡短重點，會用 1、2、3… 直接顯示在主題下方；⋮ 選單可以隱藏／顯示</td></tr>
 <tr><td>附註</td><td>按下方「附註」或主題角落的黃色圖示，寫下想法、回饋；會記錄建立與修改時間</td></tr>
 <tr><td>附件</td><td>在附註面板按「＋ 加入檔案」或「📷 拍照」，可附加照片、PDF、Word 等（每個 15 MB 以內）；電腦可以把檔案拖到主題或面板上，也能直接貼上圖片。有附件的主題下角會出現藍色 📎 數量，點附件可以預覽、開啟、分享、下載或刪除</td></tr>
@@ -1381,8 +1421,8 @@ stage.addEventListener('pointerdown',e=>{
     gest={type:'pinch',d:Math.hypot(a.x-b.x,a.y-b.y)||1,k:view.k,wx:(c.x-view.x)/view.k,wy:(c.y-view.y)/view.k};return;
   }
   if(ptrs.size>2)return;
-  const ptc=e.target.closest('[data-pts]'),ad=e.target.closest('[data-add]'),nt=e.target.closest('[data-note]'),tg=e.target.closest('[data-toggle]'),nd=e.target.closest('[data-id]'),p=rel(e);
-  gest={type:ptc?'pts':ad?'add':nt?'note':tg?'toggle':nd?'node':'pan',id:ptc?ptc.dataset.pts:ad?ad.dataset.add:nt?nt.dataset.note:tg?tg.dataset.toggle:nd?nd.dataset.id:null,sx:p.x,sy:p.y,vx:view.x,vy:view.y,moved:false};
+  const smc=e.target.closest('[data-sum]'),ptc=e.target.closest('[data-pts]'),ad=e.target.closest('[data-add]'),nt=e.target.closest('[data-note]'),tg=e.target.closest('[data-toggle]'),nd=e.target.closest('[data-id]'),p=rel(e);
+  gest={type:smc?'sum':ptc?'pts':ad?'add':nt?'note':tg?'toggle':nd?'node':'pan',id:ptc?ptc.dataset.pts:ad?ad.dataset.add:nt?nt.dataset.note:tg?tg.dataset.toggle:nd?nd.dataset.id:null,sx:p.x,sy:p.y,vx:view.x,vy:view.y,moved:false};
 });
 stage.addEventListener('pointermove',e=>{
   if(!ptrs.has(e.pointerId)||!gest)return;
@@ -1394,6 +1434,7 @@ stage.addEventListener('pointermove',e=>{
   const dx=p.x-gest.sx,dy=p.y-gest.sy,far=Math.hypot(dx,dy)>7;
   if(gest.type==='pan'){if(far||gest.moved){gest.moved=true;stage.classList.add('panning');view.x=gest.vx+dx;view.y=gest.vy+dy;applyView()}return}
   if(gest.type==='toggle'||gest.type==='add'||gest.type==='note'||gest.type==='pts'){if(far)gest.type='none';return}
+  if(gest.type==='sum'){if(far){gest={...gest,type:'pan',moved:true}}return}
   if(gest.type==='node'&&far){
     if(gest.id===map.root.id){gest={...gest,type:'pan',moved:true};return}
     gest.type='drag';const n=byId[gest.id];ghost.textContent=oneLine(n&&n.text)||'（空白）';ghost.style.display='block';
@@ -1422,6 +1463,7 @@ function pointerEnd(e){
   else if(g.type==='toggle')toggleCollapse(g.id);
   else if(g.type==='note')openNote(g.id);
   else if(g.type==='pts')editPoints(g.id);
+  else if(g.type==='sum')editSummary();
   else if(g.type==='add'){if(g.id==='sib')addSibling();else if(g.id==='del')delNode();else addChild(g.id==='l'||g.id==='r'?g.id:undefined)}
   else if(g.type==='drag'){
     const tid=dropId;ghost.style.display='none';dropId=null;
@@ -1734,6 +1776,36 @@ async function attDownload(id){
 }
 /* tidy this device: drop local files that no map has used for 30 days */
 setTimeout(async()=>{try{const refs=allAttIds();for(const k of (await idb.keys())||[]){if(!refs.has(k)&&idAge(k)>30*864e5)await idb.del(k)}}catch(e){}},8000);
+
+/* ---------- 整體筆記（整張心智圖） ---------- */
+function editSummary(){
+  if(editing)finishEdit();closeMenus();
+  const R=map.root,w=document.createElement('div');
+  w.innerHTML=`<p class="muted" style="margin-top:0">寫下「${esc(oneLine(R.text)||'這張心智圖')}」整體的重點筆記。<b>每一行是一點</b>，會用 1、2、3… 顯示在心智圖的正下方。</p>
+<textarea rows="8" placeholder="例如：&#10;這個單元的核心是分數的意義&#10;先用具體物操作，再進入圖像與符號&#10;常見迷思：分子分母大小與分數大小&#10;下次上課先複習等值分數"></textarea>`;
+  const ta=w.querySelector('textarea');ta.value=(R.summary||[]).join('\n');
+  const save=()=>{
+    const sm=ta.value.split('\n').map(t=>t.replace(/^\s*(\d+\s*[.)、．]|[-*•]|[①-⑳])\s*/,'').trim()).filter(Boolean).slice(0,20).map(t=>t.slice(0,300));
+    if(JSON.stringify(sm)===JSON.stringify(R.summary||[]))return;
+    mutate(()=>{if(sm.length)R.summary=sm;else delete R.summary;R.edited=Date.now()});
+    toast(sm.length?`整體筆記已更新（${sm.length} 點）`:'已清除整體筆記');
+  };
+  let rec2=null;
+  const voice=()=>{
+    if(rec2){try{rec2.stop()}catch(e){}return}
+    if(!SR||window.claude){toast('這裡不能使用語音輸入，請用打字');return}
+    stopVoice();const r=new SR();r.lang=voiceLang;r.interimResults=false;r.continuous=false;rec2=r;let got=false;toast('🎤 請說出一點');
+    r.onresult=e=>{const t=cleanSpeech(e.results[e.results.length-1][0].transcript);if(t){got=true;ta.value=ta.value.replace(/\s+$/,'')+(ta.value.trim()?'\n':'')+t;toast('已加入：'+t)}};
+    r.onerror=e=>{if(e.error!=='aborted'&&e.error!=='no-speech')toast((VERR[e.error]||'語音辨識失敗')+'（'+e.error+'）')};
+    r.onend=()=>{rec2=null;lastStop=Date.now();if(!got)toast('沒有聽到聲音，可以再按一次')};
+    try{r.start()}catch(e){rec2=null;toast('無法啟動語音辨識')}
+  };
+  const btns=[{label:'取消'}];
+  if(SR&&!window.claude&&voiceOn)btns.push({label:'🎤 說一點',onClick:()=>{voice();return false}});
+  btns.push({label:'儲存',cls:'primary',onClick:save});
+  dialog({title:'整體筆記（心智圖下方）',body:w,buttons:btns,onClose:()=>{if(rec2){try{rec2.abort()}catch(e){}}}});
+  if(!matchMedia('(pointer:coarse)').matches||!(R.summary||[]).length)setTimeout(()=>{ta.focus();ta.setSelectionRange(ta.value.length,ta.value.length)},60);
+}
 
 /* ---------- 編號重點 ---------- */
 function editPoints(id){
