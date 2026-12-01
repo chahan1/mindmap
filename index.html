@@ -175,7 +175,7 @@ kbd{border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;paddi
 .rvi b{font-weight:650}
 .rvi small{display:block;color:var(--muted);font-size:12px;margin-top:2px}
 .rvi p{margin:5px 0 0;font-size:13.5px;line-height:1.5;color:var(--fg);background:color-mix(in srgb,var(--warn) 12%,transparent);border-radius:9px;padding:6px 9px;white-space:pre-wrap}
-@media (max-width:440px){.logo{display:none}.tb{min-width:38px;font-size:10px;padding:6px 1px 4px}#bar{gap:0}#zoom{bottom:calc(84px + env(safe-area-inset-bottom));right:8px}}
+@media (max-width:440px){.logo{display:none}.tb{min-width:35px;font-size:10px;padding:6px 1px 4px}#bar{gap:0}#zoom{bottom:calc(84px + env(safe-area-inset-bottom));right:8px}}
 #toast button{border:0;background:var(--toast-btn);color:var(--toast-fg);font-weight:700;border-radius:9px;padding:5px 11px;cursor:pointer;pointer-events:auto}
 
 svg.hi{width:1.15em;height:1.15em;display:inline-block;vertical-align:-.2em;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
@@ -282,9 +282,10 @@ h1,h2,h3{text-wrap:balance}
         })();
 
 'use strict';
-const VERSION='v1.7.0';
-const VERSION_DATE='2026-11-22';
+const VERSION='v1.8.0';
+const VERSION_DATE='2026-12-01';
 const CHANGELOG=[
+  ['v1.8.0','主題下方可直接顯示編號重點（1、2、3…），長篇說明仍放在附註'],
   ['v1.7.0','每個主題可附加照片與檔案（拍照、PDF、Word…），附件可同步'],
   ['v1.6.5','修正「外觀」顯示 undefined（和顏色主題的設定名稱衝突）'],
   ['v1.6.4','介面整理（依 Hallmark 設計檢查）：選單新增「外觀」（跟隨手機／淺色／深色，心智圖顏色也會跟著換）；選單圖示改成線條圖示；標誌和「新增心智圖」改用單一藍色；補上焦點外框與減少動態效果'],
@@ -366,6 +367,7 @@ const IC={
   note:'<path d="M5 3.5h14v12.5l-4.5 4.5H5Z"/><path d="M14.5 21v-5h4.5M8.5 8.5h7M8.5 12.5h4.5"/>',
   cloud:'<path d="M7 18a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 17.9 10.5 3.75 3.75 0 0 1 17.25 18Z"/>'
 };
+IC.pts='<path d="M10 6h10M10 12h10M10 18h10"/><path d="M4 4.5h1.6V9M3.8 9h3.4M3.7 13.6a1.5 1.5 0 0 1 2.8.6c0 1.1-2.8 2.1-2.8 3.6h3"/>';
 IC.cloudOk=IC.cloud+'<path d="m9.5 13.8 1.9 1.9 3.6-3.6"/>';
 IC.cloudSync=IC.cloud+'<path d="M12 11.5v4.5M10 14l2 2 2-2"/>';
 IC.cloudOff=IC.cloud+'<path d="M3 3l18 18"/>';
@@ -411,7 +413,7 @@ function sampleMap(){
     mk('新增主題',mk('點一下主題，再按藍色 ＋'),mk('鍵盤：Tab 子主題、Enter 同層')),
     mk('編輯文字',mk('點兩下主題就能修改'),mk('Shift + Enter 可以換行')),
     mk('刪除與整理',mk('選取後按紅色 × 刪除'),mk('拖到另一個主題上＝搬過去'),mk('摺疊分支，畫面更清爽')),
-    mk('外觀',mk('右上角調色盤換顏色主題'),mk('依層級或依分支上色')),
+    Object.assign(mk('外觀',mk('右上角調色盤換顏色主題'),mk('依層級或依分支上色')),{points:['26 組配色','立體或平面樣式']}),
     mk('儲存與同步',mk('手機、電腦自動同步'),mk('匯出圖片 PNG'),mk('貼上大綱文字自動產生'))),
     {note:'這是「註記」：可以寫下想法、補充說明或日後的回饋。\n按主題角落的黃色小圖示，或下方的「註記」按鈕就能打開。'});
   root.children[2].children.push(mk('每個主題可加註記，會記錄建立時間'));
@@ -427,6 +429,7 @@ function san(n,d=0,keep=false){
   const ts=v=>{v=Number(v);return v>1e12&&v<4e12?v:null};
   o.created=ts(n.created)||(keep?null:Date.now());if(!o.created)delete o.created;
   if(ts(n.edited))o.edited=ts(n.edited);
+  if(Array.isArray(n.points)){const pts=n.points.filter(t=>typeof t==='string'&&t.trim()).slice(0,12).map(t=>t.trim().slice(0,80));if(pts.length)o.points=pts}
   if(Array.isArray(n.files)){
     const fs=n.files.filter(f=>f&&validId(f.id)).slice(0,200).map(f=>{
       const a={id:f.id,name:String(f.name||'檔案').slice(0,200),type:/^[\w.+-]+\/[\w.+-]+$/.test(f.type||'')?f.type:'application/octet-stream',size:Math.max(0,Number(f.size)||0),added:ts(f.added)||Date.now()};
@@ -687,7 +690,8 @@ function wrap(text,s){
   }
   return out;
 }
-let showTime=!!LS.get('mm.showTime',false),flat=!!LS.get('mm.flat',false);
+let showTime=!!LS.get('mm.showTime',false),flat=!!LS.get('mm.flat',false),showPts=LS.get('mm.showPts',true)!==false;
+const PT={fs:12.5,fw:500,maxW:190,lh:18,pad:7,num:22,gap:3};
 const depth3=n=>n._depth===0?6:n._depth===1?5:3.5;
 const gapY=d=>(d<=1?30:14)+(showTime?14:0);
 const cmode=()=>map.colorMode==='branch'?'branch':'level';
@@ -701,20 +705,29 @@ function layout(){
     let w=0;for(const l of n._lines)w=Math.max(w,cv.measureText(l).width);
     n._w=Math.ceil(Math.max(w,s.fs*2))+s.px*2;
     n._h=Math.ceil(n._lines.length*s.fs*1.32)+s.py*2;
+    /* 主題下方的編號重點 */
+    n._pl=[];n._pw=0;n._ph=0;
+    if(showPts&&Array.isArray(n.points)&&n.points.length){
+      let pw=0;for(const t of n.points){const ls=wrap(t,PT);n._pl.push(ls);for(const l of ls)pw=Math.max(pw,cv.measureText(l).width)}
+      const rows=n._pl.reduce((a,ls)=>a+ls.length,0);
+      n._pw=Math.ceil(Math.max(pw+PT.num+PT.pad*2,Math.min(n._w,240)));
+      n._ph=(flat?0:depth3(n))+6+rows*PT.lh+(n._pl.length-1)*PT.gap+PT.pad*2;
+    }
+    n._cw=Math.max(n._w,n._pw);
     n.children.forEach(c=>m(c,n,d+1));
   })(R,null,0);
   R._col=R.color||T.root;
   if(cmode()==='level')(function w(n){if(n!==R)n._col=n.color||T.levels[(n._depth-1)%T.levels.length];n.children.forEach(w)})(R);
   else{const B=T.branch||T.levels,setCol=(n,col)=>{n._col=col;n.children.forEach(k=>setCol(k,k.color||col))};R.children.forEach((c,i)=>setCol(c,c.color||B[i%B.length]))}
-  const sh=n=>{const k=n.collapsed?[]:n.children;if(!k.length)return n._sh=n._h;
-    const t=k.reduce((a,c)=>a+sh(c),0)+gapY(n._depth+1)*(k.length-1);return n._sh=Math.max(n._h,t)};
+  const sh=n=>{const k=n.collapsed?[]:n.children;if(!k.length)return n._sh=n._h+n._ph;
+    const t=k.reduce((a,c)=>a+sh(c),0)+gapY(n._depth+1)*(k.length-1);return n._sh=Math.max(n._h+n._ph,t+n._ph)};
   R.children.forEach(sh);
   R._x=0;R._y=0;R._dir=0;
   const place=(p,kids,dir)=>{
     if(!kids.length)return;
     const g=gapY(p._depth+1),tot=kids.reduce((a,c)=>a+c._sh,0)+g*(kids.length-1);
     let y=p._y-tot/2;const gx=p._depth===0?70:42;
-    for(const c of kids){c._dir=dir;c._x=p._x+dir*(p._w/2+gx+c._w/2);c._y=y+c._sh/2;
+    for(const c of kids){c._dir=dir;c._x=p._x+dir*(p._cw/2+gx+c._cw/2);c._y=y+c._sh/2-c._ph/2;
       place(c,c.collapsed?[]:c.children,dir);y+=c._sh+g}
   };
   place(R,R.children.filter(c=>sideOf(c)==='r'),1);
@@ -725,8 +738,8 @@ function bounds(){
   let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
   for(const n of visible()){
     const extra=n.collapsed&&n.children.length?26:0;
-    x0=Math.min(x0,n._x-n._w/2-(n._dir<0?extra:0));x1=Math.max(x1,n._x+n._w/2+(n._dir>0?extra:0));
-    y0=Math.min(y0,n._y-n._h/2-(n.note?6:0));y1=Math.max(y1,n._y+n._h/2+(showTime?16:0)+(flat?0:depth3(n)+8));
+    x0=Math.min(x0,n._x-n._cw/2-(n._dir<0?extra:0));x1=Math.max(x1,n._x+n._cw/2+(n._dir>0?extra:0));
+    y0=Math.min(y0,n._y-n._h/2-(n.note?6:0));y1=Math.max(y1,n._y+n._h/2+n._ph+(showTime?16:0)+(flat?0:depth3(n)+8));
   }
   return {x:x0,y:y0,w:x1-x0,h:y1-y0};
 }
@@ -792,7 +805,19 @@ ${[...new Set(vis.filter(n=>n._depth>1).map(n=>n._col))].map(c=>`<linearGradient
     const lh=s.fs*1.32,top=n._y-(n._lines.length-1)*lh/2+s.fs*0.36;
     g+=`<text font-family='${FONT}' font-size="${s.fs}" font-weight="${s.fw}" fill="${tc}" text-anchor="middle"${tf}>`+
       n._lines.map((l,i)=>`<tspan x="${n._x}" y="${top+i*lh}">${esc(l)}</tspan>`).join('')+'</text></g>';
-    if(showTime&&n.created)g+=`<text x="${n._x}" y="${n._y+n._h/2+13+D}" font-family='${FONT}' font-size="10.5" fill="${U.muted}" text-anchor="middle">${fmtShort(n.created)}</text>`;
+    if(n._pl&&n._pl.length){
+      const top=n._y+n._h/2+D+6,bw=n._pw,bx=n._x-bw/2,bh=n._ph-D-6,c=n===R?rootFill:n._col,nt=textOn(c);
+      g+=`<g class="node" data-pts="${n.id}"><title>按一下修改重點</title><rect x="${bx}" y="${top}" width="${bw}" height="${bh}" rx="9" fill="${U.nodeFill}" fill-opacity=".95" stroke="${c}" stroke-opacity=".5" stroke-width="1.3"${exp?'':' filter="url(#sh)"'}/>`;
+      let y=top+PT.pad;
+      n._pl.forEach((ls,i)=>{
+        const cy=y+PT.lh/2;
+        g+=`<circle cx="${bx+PT.pad+8}" cy="${cy}" r="8" fill="${c}"/><text x="${bx+PT.pad+8}" y="${cy+3.8}" font-family='${FONT}' font-size="10.5" font-weight="800" fill="${nt}" text-anchor="middle">${i+1}</text>`;
+        g+=`<text font-family='${FONT}' font-size="${PT.fs}" font-weight="${PT.fw}" fill="${U.fg}">`+ls.map((l,j)=>`<tspan x="${bx+PT.pad+PT.num}" y="${y+j*PT.lh+PT.lh*.7}">${esc(l)}</tspan>`).join('')+'</text>';
+        y+=ls.length*PT.lh+PT.gap;
+      });
+      g+='</g>';
+    }
+    if(showTime&&n.created)g+=`<text x="${n._x}" y="${n._y+n._h/2+13+D+n._ph}" font-family='${FONT}' font-size="10.5" fill="${U.muted}" text-anchor="middle">${fmtShort(n.created)}</text>`;
     if(n.note){
       const bx=n===R?x0+8:n._x-n._dir*(n._w/2-8),by=y0+1;
       g+=`<g class="node" data-note="${n.id}"><title>${esc(n.note.slice(0,200))}</title><circle cx="${bx}" cy="${by}" r="13" fill="transparent"/><circle cx="${bx}" cy="${by}" r="8" fill="#f59e0b" stroke="${U.nodeFill}" stroke-width="1.6"/><path d="M${bx-3.4},${by-2.3}h6.8M${bx-3.4},${by+.2}h6.8M${bx-3.4},${by+2.7}h4.2" stroke="#fff" stroke-width="1.4" stroke-linecap="round"/></g>`;
@@ -825,7 +850,7 @@ function handles(U){
   }else{
     if(n.children.length)out.push(plus(n._x+n._dir*n._w/2,n._y+n._h/2,'child','新增子主題'));
     else out.push(plus(n._x+n._dir*n._w/2,n._y,'child','新增子主題'));
-    out.push(plus(n._x,n._y+n._h/2+r*.5,'sib','新增同層主題'));
+    out.push(plus(n._x,n._y+n._h/2+(n._ph?n._ph+r*.8:r*.5),'sib','新增同層主題'));
     out.push(del(n._x+n._dir*(n._w/2-r*.2),n._y-n._h/2-r*.2));
   }
   return out.join('');
@@ -1094,17 +1119,17 @@ function nav(key){
 }
 function act(a){
   if(!byId[sel]){if(a==='child'||a==='sib')sel=map.root.id;else return}
-  ({child:()=>addChild(),sib:addSibling,edit:()=>edit(sel),note:()=>{noteOpen&&$('#notePanel').dataset.id===sel?closeNote():openNote(sel)},color:openColor,up:()=>moveSib(-1),down:()=>moveSib(1),fold:()=>toggleCollapse(sel),del:delNode})[a]?.();
+  ({child:()=>addChild(),sib:addSibling,edit:()=>edit(sel),note:()=>{noteOpen&&$('#notePanel').dataset.id===sel?closeNote():openNote(sel)},pts:()=>editPoints(sel),color:openColor,up:()=>moveSib(-1),down:()=>moveSib(1),fold:()=>toggleCollapse(sel),del:delNode})[a]?.();
 }
 
 /* ---------- toolbar ---------- */
-const BAR=[['child','子主題'],['sib','同層'],['edit','編輯'],['note','附註'],['color','顏色'],['up','上移'],['down','下移'],['fold','摺疊'],['del','刪除']];
+const BAR=[['child','子主題'],['sib','同層'],['edit','編輯'],['pts','重點'],['note','附註'],['color','顏色'],['up','上移'],['down','下移'],['fold','摺疊'],['del','刪除']];
 $('#bar').innerHTML=BAR.map(([a,l])=>`<button class="tb${a==='del'?' danger':''}" data-act="${a}"${a==='color'?' data-open':''}>${icon(a)}<span>${l}</span></button>`).join('');
 $('#bar').addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(b&&!b.disabled)act(b.dataset.act)});
 function updateBar(){
   const n=byId[sel],isR=n===map.root,p=n&&parentOf[n.id];
   const same=p?p.children.filter(c=>p!==map.root||sideOf(c)===sideOf(n)):[],i=same.indexOf(n);
-  const dis={child:false,sib:false,edit:!n,note:!n,color:!n,up:!p||i<=0,down:!p||i>=same.length-1,fold:!n||isR||!n.children.length,del:!n||isR};
+  const dis={child:false,sib:false,edit:!n,pts:!n,note:!n,color:!n,up:!p||i<=0,down:!p||i>=same.length-1,fold:!n||isR||!n.children.length,del:!n||isR};
   for(const b of $('#bar').children){const a=b.dataset.act;b.disabled=dis[a];
     if(a==='fold'){const c=n&&n.collapsed;b.innerHTML=icon(c?'unfold':'fold')+`<span>${c?'展開':'摺疊'}</span>`}}
 }
@@ -1135,7 +1160,7 @@ function cycleAppearance(){
 const MENU=()=>[
   ['theme','🎨','顏色主題…'],['appearance','◐','外觀：'+({auto:'跟隨手機',light:'淺色',dark:'深色'})[appearanceMode()]],['sync','☁️','同步設定…'],'-',
   ['voice',voiceOn?'🎤':'⌨️',voiceOn?'語音輸入：開（新增／修改時先聽）':'語音輸入：關（直接打字）'],['vlang','🌐','語音語言：'+(voiceLang==='zh-TW'?'中文':'English')],['vtest','🩺','語音測試（檢查麥克風）'],'-',
-  ['review','🗂️','回顧清單（時間與註記）'],['time',showTime?'🙈':'🕒',showTime?'隱藏建立時間':'在主題下方顯示建立時間'],'-',
+  ['review','🗂️','回顧清單（時間與註記）'],['time',showTime?'🙈':'🕒',showTime?'隱藏建立時間':'在主題下方顯示建立時間'],['showpts',showPts?'🙈':'👁',showPts?'隱藏主題下方的重點':'顯示主題下方的重點'],'-',
   ['png','🖼️','匯出圖片 (PNG)'],['outline','📋','複製大綱文字'],['import','📥','匯入大綱文字／檔案'],['backup','💾','備份（全部心智圖）'],'-',
   ['layout',map.layout==='right'?'↔️':'➡️',map.layout==='right'?'版面：改為左右平衡':'版面：改為全部向右'],
   ['expand','➕','全部展開'],['collapse','➖','全部摺疊到第一層'],'-',['help','❓','使用說明'],['about','ℹ️','關於與版本（'+VERSION+'）']];
@@ -1150,7 +1175,7 @@ $('#menu').addEventListener('click',e=>{const b=e.target.closest('[data-m]');if(
   ({voice:()=>{voiceOn=!voiceOn;voiceBlocked=false;LS.set('mm.voice',voiceOn);toast(voiceOn?(SR&&!window.claude?'已開啟語音輸入':'已開啟，但這裡不支援語音，會自動改用打字'):'已關閉語音輸入，改用打字')},
     vtest:showVoiceTest,
     vlang:()=>{voiceLang=voiceLang==='zh-TW'?'en-US':'zh-TW';LS.set('mm.voiceLang',voiceLang);toast('語音語言：'+(voiceLang==='zh-TW'?'中文':'English'))},
-    theme:showTheme,appearance:cycleAppearance,sync:showSync,review:showReview,time:()=>{showTime=!showTime;LS.set('mm.showTime',showTime);render()},png:exportPNG,outline:showOutline,import:showImport,backup:showBackup,help:showHelp,about:showAbout,
+    theme:showTheme,appearance:cycleAppearance,sync:showSync,review:showReview,time:()=>{showTime=!showTime;LS.set('mm.showTime',showTime);render()},showpts:()=>{showPts=!showPts;LS.set('mm.showPts',showPts);render();toast(showPts?'已顯示重點':'已隱藏重點（資料仍保留）')},png:exportPNG,outline:showOutline,import:showImport,backup:showBackup,help:showHelp,about:showAbout,
     layout:()=>mutate(()=>{if(map.layout==='right'){map.layout='both';balanceSides(map.root)}else map.layout='right'}),
     expand:()=>mutate(()=>{(function w(n){n.collapsed=false;n.children.forEach(w)})(map.root)}),
     collapse:()=>{sel=map.root.id;mutate(()=>{map.root.children.forEach(c=>{if(c.children.length)c.collapsed=true})})}
@@ -1210,7 +1235,8 @@ async function exportPNG(){
 function toOutline(n,d=0){
   const line=d===0?'# '+oneLine(n.text):'  '.repeat(d-1)+'- '+oneLine(n.text);
   const ind=d===0?'':'  '.repeat(d);
-  const notes=[...(n.note?n.note.split('\n').map(l=>ind+'> '+l):[]),...(n.files||[]).map(f=>ind+'> 📎 '+f.name)];
+  const CIR='①②③④⑤⑥⑦⑧⑨⑩⑪⑫';
+  const notes=[...(n.points||[]).map((t,i)=>ind+'> '+CIR[i]+' '+t),...(n.note?n.note.split('\n').map(l=>ind+'> '+l):[]),...(n.files||[]).map(f=>ind+'> 📎 '+f.name)];
   return [line,...notes,...n.children.map(c=>toOutline(c,d+1))].join('\n');
 }
 function textBox(val,rows){const t=document.createElement('textarea');t.rows=rows||12;t.value=val;t.readOnly=true;t.addEventListener('focus',()=>t.select());return t}
@@ -1242,6 +1268,7 @@ function showHelp(){
 <tr><td>新增子主題</td><td>選取後按主題外側的藍色 <b>＋</b>；或按 <kbd>Tab</kbd>（編輯中也可以）</td></tr>
 <tr><td>新增同層</td><td>按主題下方的藍色 <b>＋</b>；或按 <kbd>Enter</kbd></td></tr>
 <tr><td>刪除</td><td>按主題角落的紅色 <b>×</b>；或按 <kbd>Delete</kbd>。刪錯了按提示上的「復原」</td></tr>
+<tr><td>重點</td><td>選取主題後按下方「重點」（或點主題下方的重點卡片），每行寫一個簡短重點，會用 1、2、3… 直接顯示在主題下方；⋮ 選單可以隱藏／顯示</td></tr>
 <tr><td>附註</td><td>按下方「附註」或主題角落的黃色圖示，寫下想法、回饋；會記錄建立與修改時間</td></tr>
 <tr><td>附件</td><td>在附註面板按「＋ 加入檔案」或「📷 拍照」，可附加照片、PDF、Word 等（每個 15 MB 以內）；電腦可以把檔案拖到主題或面板上，也能直接貼上圖片。有附件的主題下角會出現藍色 📎 數量，點附件可以預覽、開啟、分享、下載或刪除</td></tr>
 <tr><td>回顧</td><td>右上 ⋮ →「回顧清單」：依時間列出所有主題與註記，點一下跳到該主題；也可以在主題下方顯示建立時間</td></tr>
@@ -1354,8 +1381,8 @@ stage.addEventListener('pointerdown',e=>{
     gest={type:'pinch',d:Math.hypot(a.x-b.x,a.y-b.y)||1,k:view.k,wx:(c.x-view.x)/view.k,wy:(c.y-view.y)/view.k};return;
   }
   if(ptrs.size>2)return;
-  const ad=e.target.closest('[data-add]'),nt=e.target.closest('[data-note]'),tg=e.target.closest('[data-toggle]'),nd=e.target.closest('[data-id]'),p=rel(e);
-  gest={type:ad?'add':nt?'note':tg?'toggle':nd?'node':'pan',id:ad?ad.dataset.add:nt?nt.dataset.note:tg?tg.dataset.toggle:nd?nd.dataset.id:null,sx:p.x,sy:p.y,vx:view.x,vy:view.y,moved:false};
+  const ptc=e.target.closest('[data-pts]'),ad=e.target.closest('[data-add]'),nt=e.target.closest('[data-note]'),tg=e.target.closest('[data-toggle]'),nd=e.target.closest('[data-id]'),p=rel(e);
+  gest={type:ptc?'pts':ad?'add':nt?'note':tg?'toggle':nd?'node':'pan',id:ptc?ptc.dataset.pts:ad?ad.dataset.add:nt?nt.dataset.note:tg?tg.dataset.toggle:nd?nd.dataset.id:null,sx:p.x,sy:p.y,vx:view.x,vy:view.y,moved:false};
 });
 stage.addEventListener('pointermove',e=>{
   if(!ptrs.has(e.pointerId)||!gest)return;
@@ -1366,7 +1393,7 @@ stage.addEventListener('pointermove',e=>{
   }
   const dx=p.x-gest.sx,dy=p.y-gest.sy,far=Math.hypot(dx,dy)>7;
   if(gest.type==='pan'){if(far||gest.moved){gest.moved=true;stage.classList.add('panning');view.x=gest.vx+dx;view.y=gest.vy+dy;applyView()}return}
-  if(gest.type==='toggle'||gest.type==='add'||gest.type==='note'){if(far)gest.type='none';return}
+  if(gest.type==='toggle'||gest.type==='add'||gest.type==='note'||gest.type==='pts'){if(far)gest.type='none';return}
   if(gest.type==='node'&&far){
     if(gest.id===map.root.id){gest={...gest,type:'pan',moved:true};return}
     gest.type='drag';const n=byId[gest.id];ghost.textContent=oneLine(n&&n.text)||'（空白）';ghost.style.display='block';
@@ -1394,6 +1421,7 @@ function pointerEnd(e){
   }
   else if(g.type==='toggle')toggleCollapse(g.id);
   else if(g.type==='note')openNote(g.id);
+  else if(g.type==='pts')editPoints(g.id);
   else if(g.type==='add'){if(g.id==='sib')addSibling();else if(g.id==='del')delNode();else addChild(g.id==='l'||g.id==='r'?g.id:undefined)}
   else if(g.type==='drag'){
     const tid=dropId;ghost.style.display='none';dropId=null;
@@ -1459,7 +1487,7 @@ function showReview(){
     const items=rows();
     w.innerHTML=`<div class="seg"><button data-ord="new" class="${order==='new'?'on':''}">新 → 舊</button><button data-ord="old" class="${order==='old'?'on':''}">舊 → 新</button></div>
 <label class="chk"><input type="checkbox" ${only?'checked':''}> 只看有註記或附件的主題</label>
-<div class="rv">${items.map(x=>`<button class="rvi" data-go="${x.n.id}"><span class="rvt">${fmtFull(x.n.created)}</span><b>${esc(oneLine(x.n.text)||'（空白）')}</b>${x.path.length?`<small>${esc(x.path.slice(-2).join(' › '))}</small>`:''}${x.n.note?`<p>${esc(x.n.note.length>160?x.n.note.slice(0,160)+'…':x.n.note)}</p>`:''}${(x.n.files||[]).length?`<small>📎 ${esc(x.n.files.map(f=>f.name).join('、'))}</small>`:''}</button>`).join('')||'<p class="muted">沒有符合的主題</p>'}</div>`;
+<div class="rv">${items.map(x=>`<button class="rvi" data-go="${x.n.id}"><span class="rvt">${fmtFull(x.n.created)}</span><b>${esc(oneLine(x.n.text)||'（空白）')}</b>${x.path.length?`<small>${esc(x.path.slice(-2).join(' › '))}</small>`:''}${x.n.note?`<p>${esc(x.n.note.length>160?x.n.note.slice(0,160)+'…':x.n.note)}</p>`:''}${(x.n.points||[]).length?`<small>${x.n.points.map((t,i)=>(i+1)+'. '+esc(t)).join('　')}</small>`:''}${(x.n.files||[]).length?`<small>📎 ${esc(x.n.files.map(f=>f.name).join('、'))}</small>`:''}</button>`).join('')||'<p class="muted">沒有符合的主題</p>'}</div>`;
   };
   draw();
   let ov;
@@ -1706,6 +1734,36 @@ async function attDownload(id){
 }
 /* tidy this device: drop local files that no map has used for 30 days */
 setTimeout(async()=>{try{const refs=allAttIds();for(const k of (await idb.keys())||[]){if(!refs.has(k)&&idAge(k)>30*864e5)await idb.del(k)}}catch(e){}},8000);
+
+/* ---------- 編號重點 ---------- */
+function editPoints(id){
+  const n=byId[id];if(!n)return;if(editing)finishEdit();closeMenus();sel=id;render();
+  const w=document.createElement('div');
+  w.innerHTML=`<p class="muted" style="margin-top:0">每一行是一個重點，會用 <b>1、2、3…</b> 顯示在「${esc(oneLine(n.text)||'主題')}」下方。請寫得簡短；較長的說明放在「附註」。</p>
+<textarea rows="6" placeholder="例如：&#10;分母表示平分成幾份&#10;分子表示取了幾份&#10;同分母比大小看分子"></textarea>`;
+  const ta=w.querySelector('textarea');ta.value=(n.points||[]).join('\n');
+  const save=()=>{
+    const pts=ta.value.split('\n').map(t=>t.replace(/^\s*(\d+\s*[.)、．]|[-*•]|[①-⑫])\s*/,'').trim()).filter(Boolean).slice(0,12).map(t=>t.slice(0,80));
+    const same=JSON.stringify(pts)===JSON.stringify(n.points||[]);
+    if(!same)mutate(()=>{if(pts.length)n.points=pts;else delete n.points;n.edited=Date.now()});
+    if(!same)toast(pts.length?`已更新 ${pts.length} 個重點`:'已清除重點');
+  };
+  let rec2=null;
+  const voice=()=>{
+    if(rec2){try{rec2.stop()}catch(e){}return}
+    if(!SR||window.claude){toast('這裡不能使用語音輸入，請用打字');return}
+    stopVoice();const r=new SR();r.lang=voiceLang;r.interimResults=false;r.continuous=false;rec2=r;let got=false;toast('🎤 請說出一個重點');
+    r.onresult=e=>{const t=cleanSpeech(e.results[e.results.length-1][0].transcript);if(t){got=true;ta.value=ta.value.replace(/\s+$/,'')+(ta.value.trim()?'\n':'')+t;toast('已加入：'+t)}};
+    r.onerror=e=>{if(e.error!=='aborted'&&e.error!=='no-speech')toast((VERR[e.error]||'語音辨識失敗')+'（'+e.error+'）')};
+    r.onend=()=>{rec2=null;lastStop=Date.now();if(!got)toast('沒有聽到聲音，可以再按一次')};
+    try{r.start()}catch(e){rec2=null;toast('無法啟動語音辨識')}
+  };
+  const btns=[{label:'取消'}];
+  if(SR&&!window.claude&&voiceOn)btns.push({label:'🎤 說一點',onClick:()=>{voice();return false}});
+  btns.push({label:'儲存',cls:'primary',onClick:save});
+  dialog({title:'重點（主題下方顯示）',body:w,buttons:btns,onClose:()=>{if(rec2){try{rec2.abort()}catch(e){}}}});
+  if(!matchMedia('(pointer:coarse)').matches||!(n.points||[]).length)setTimeout(()=>{ta.focus();ta.setSelectionRange(ta.value.length,ta.value.length)},60);
+}
 
 /* ---------- keyboard ---------- */
 document.addEventListener('keydown',e=>{
